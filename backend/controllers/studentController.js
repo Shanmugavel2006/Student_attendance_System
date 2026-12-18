@@ -13,7 +13,7 @@ export const getStudentsByClass = async (req, res) => {
 
       if (department) { query += ` AND department = ?`; params.push(department); }
       if (year) { query += ` AND year = ?`; params.push(year); }
-      if (classSection) { query += ` AND class_section = ?`; params.push(classSection); }
+      if (classSection) { query += ` AND LOWER(class_section) = LOWER(?)`; params.push(classSection); }
 
       query += ` ORDER BY register_number ASC`;
 
@@ -26,9 +26,9 @@ export const getStudentsByClass = async (req, res) => {
 
   // Fallback to Mock Store
   let filtered = [...mockStore.students];
-  if (department) filtered = filtered.filter(s => s.department === department);
-  if (year) filtered = filtered.filter(s => s.year === year);
-  if (classSection) filtered = filtered.filter(s => s.class_section === classSection);
+  if (department) filtered = filtered.filter(s => s.department.toLowerCase() === department.toLowerCase());
+  if (year) filtered = filtered.filter(s => s.year.toLowerCase() === year.toLowerCase());
+  if (classSection) filtered = filtered.filter(s => s.class_section.toLowerCase() === classSection.toLowerCase());
 
   return res.json({ success: true, students: filtered });
 };
@@ -88,7 +88,7 @@ export const getStudentAttendance = async (req, res) => {
   const totalClasses = records.length;
   const presentCount = records.filter(r => r.status === 'Present').length;
   const absentCount = records.filter(r => r.status === 'Absent').length;
-  const percentage = totalClasses > 0 ? ((presentCount / totalClasses) * 100).toFixed(1) : 100;
+  const percentage = totalClasses > 0 ? ((presentCount / totalClasses) * 100).toFixed(1) : 0;
 
   // Subject-wise summary
   const subjectMap = {};
@@ -103,7 +103,7 @@ export const getStudentAttendance = async (req, res) => {
 
   const subjectWise = Object.values(subjectMap).map(s => ({
     ...s,
-    percentage: s.total > 0 ? ((s.present / s.total) * 100).toFixed(1) : 100
+    percentage: s.total > 0 ? ((s.present / s.total) * 100).toFixed(1) : 0
   }));
 
   return res.json({
@@ -135,12 +135,20 @@ export const addStudent = async (req, res) => {
 
   if (isUsingMySQL && pool) {
     try {
-      // Check if email or register number already exists
-      const [existing] = await pool.query(
+      // Check if email already exists in users or students
+      const [existingEmail] = await pool.query(
         `SELECT id FROM users WHERE email = ?`, [email]
       );
-      if (existing.length > 0) {
-        return res.status(409).json({ success: false, message: 'A student with this email already exists.' });
+      if (existingEmail.length > 0) {
+        return res.status(409).json({ success: false, message: `A student with email "${email}" already exists.` });
+      }
+
+      // Check if register number already exists in students
+      const [existingReg] = await pool.query(
+        `SELECT id FROM students WHERE register_number = ?`, [registerNumber]
+      );
+      if (existingReg.length > 0) {
+        return res.status(409).json({ success: false, message: `A student with Register Number "${registerNumber}" already exists.` });
       }
 
       // 1. Create User account
@@ -152,17 +160,27 @@ export const addStudent = async (req, res) => {
       const newUserId = userResult.insertId;
 
       // 2. Create Student details entry
-      const [studentResult] = await pool.query(
-        `INSERT INTO students (user_id, register_number, name, department, year, class_section, student_mobile, parent_name, parent_mobile, email)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [newUserId, registerNumber, name, department, year, classSection, studentMobile || '', parentName, parentMobile, email]
-      );
+      let studentResult;
+      try {
+        [studentResult] = await pool.query(
+          `INSERT INTO students (user_id, register_number, name, department, year, academic_year, class_section, student_mobile, parent_name, parent_mobile, email)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [newUserId, registerNumber, name, department, year, req.body.academicYear || '2025-2026', classSection, studentMobile || '', parentName, parentMobile, email]
+        );
+      } catch (colErr) {
+        [studentResult] = await pool.query(
+          `INSERT INTO students (user_id, register_number, name, department, year, class_section, student_mobile, parent_name, parent_mobile, email)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [newUserId, registerNumber, name, department, year, classSection, studentMobile || '', parentName, parentMobile, email]
+        );
+      }
 
       newStudent = {
         id: studentResult.insertId,
         user_id: newUserId,
         register_number: registerNumber,
         name, department, year,
+        academic_year: req.body.academicYear || '2025-2026',
         class_section: classSection,
         student_mobile: studentMobile || '',
         parent_name: parentName,
@@ -176,6 +194,18 @@ export const addStudent = async (req, res) => {
   }
 
   if (!newStudent) {
+    // Check duplicates in mockStore
+    const dupEmail = mockStore.users.find(u => u.email.toLowerCase() === email.toLowerCase()) ||
+                     mockStore.students.find(s => s.email.toLowerCase() === email.toLowerCase());
+    if (dupEmail) {
+      return res.status(409).json({ success: false, message: `A student with email "${email}" already exists.` });
+    }
+
+    const dupReg = mockStore.students.find(s => s.register_number.toLowerCase() === registerNumber.toLowerCase());
+    if (dupReg) {
+      return res.status(409).json({ success: false, message: `A student with Register Number "${registerNumber}" already exists.` });
+    }
+
     // Mock Store insertion
     const mockUserId = mockStore.users.length + 1;
     const mockStudentId = mockStore.students.length + 1;

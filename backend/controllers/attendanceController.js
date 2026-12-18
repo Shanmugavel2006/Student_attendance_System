@@ -193,7 +193,7 @@ export const getStudentAttendance = async (req, res) => {
 
   const percentage = totalScheduledPeriods > 0 
     ? ((totalPresentPeriods / totalScheduledPeriods) * 100).toFixed(2) 
-    : '100.00';
+    : '0.00';
 
   return res.json({
     success: true,

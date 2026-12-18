@@ -37,7 +37,7 @@ export default function StudentDashboard() {
 
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthValue());
   const [attendanceData, setAttendanceData] = useState({
-    summary: { totalClasses: 0, totalScheduledPeriods: 0, presentPeriods: 0, absentPeriods: 0, percentage: 100 },
+    summary: { totalClasses: 0, totalScheduledPeriods: 0, presentPeriods: 0, absentPeriods: 0, percentage: 0 },
     history: []
   });
   const [timetables, setTimetables] = useState([]);
@@ -123,7 +123,7 @@ export default function StudentDashboard() {
 
     const percentage = totalScheduledPeriods > 0 
       ? ((presentPeriods / totalScheduledPeriods) * 100).toFixed(2) 
-      : '100.00';
+      : '0.00';
 
     return {
       sessionCount: filteredHistory.length,
@@ -161,7 +161,7 @@ export default function StudentDashboard() {
     return Object.values(grouped).map(day => {
       const percentage = day.scheduledPeriods > 0
         ? ((day.presentPeriods / day.scheduledPeriods) * 100).toFixed(2)
-        : '100.00';
+        : '0.00';
 
       return {
         ...day,
@@ -461,36 +461,46 @@ export default function StudentDashboard() {
                 <h3 className="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
                   <PieChartIcon className="w-4 h-4 text-blue-600" /> Overall Period Attendance Ratio
                 </h3>
-                <div className="w-full h-52">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={55}
-                        outerRadius={75}
-                        paddingAngle={5}
-                        dataKey="value"
-                      >
-                        {pieData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ backgroundColor: '#fff', borderColor: '#cbd5e1', borderRadius: '12px', color: '#0f172a' }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex gap-6 text-xs mt-2 font-bold">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
-                    <span className="text-slate-700">Present ({monthSummary.presentPeriods} Periods)</span>
+                {monthSummary.totalScheduledPeriods > 0 ? (
+                  <>
+                    <div className="w-full h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={pieData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={55}
+                            outerRadius={75}
+                            paddingAngle={5}
+                            dataKey="value"
+                          >
+                            {pieData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={{ backgroundColor: '#fff', borderColor: '#cbd5e1', borderRadius: '12px', color: '#0f172a' }} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="flex gap-6 text-xs mt-2 font-bold">
+                      <div className="flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
+                        <span className="text-slate-700">Present ({monthSummary.presentPeriods} Periods)</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>
+                        <span className="text-slate-700">Absent ({monthSummary.absentPeriods} Periods)</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="h-52 flex flex-col items-center justify-center text-center p-4">
+                    <PieChartIcon className="w-10 h-10 text-slate-300 mb-2" />
+                    <p className="text-xs font-bold text-slate-500">No attendance records available.</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">Faculty-submitted records will be reflected here.</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>
-                    <span className="text-slate-700">Absent ({monthSummary.absentPeriods} Periods)</span>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Daily Period-Wise Attendance Log Table (Requirement 3) */}
@@ -518,7 +528,7 @@ export default function StudentDashboard() {
                       {dayWiseAttendance.length === 0 ? (
                         <tr>
                           <td colSpan="6" className="text-center py-8 text-slate-400 font-medium">
-                            No attendance records found for this period.
+                            No attendance records available.
                           </td>
                         </tr>
                       ) : (
@@ -665,72 +675,82 @@ export default function StudentDashboard() {
                   <Clock className="w-6 h-6 text-blue-600" /> Weekly Class Schedule
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Class: <strong className="text-slate-800">{user?.class_section || 'CSE-A'}</strong> • Department: <strong className="text-slate-800">{user?.department || 'Computer Science & Engineering'}</strong>
+                  Class: <strong className="text-slate-800">{user?.class_section || 'N/A'}</strong> • Department: <strong className="text-slate-800">{user?.department || 'N/A'}</strong>
                 </p>
               </div>
 
-              <button
-                onClick={exportTimetablePDF}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-md shadow-blue-600/20 transition self-start sm:self-auto"
-              >
-                <Download className="w-4 h-4" /> Download Timetable PDF
-              </button>
+              {timetables.length > 0 && (
+                <button
+                  onClick={exportTimetablePDF}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-md shadow-blue-600/20 transition self-start sm:self-auto"
+                >
+                  <Download className="w-4 h-4" /> Download Timetable PDF
+                </button>
+              )}
             </div>
 
-            {/* 7 Periods in single row for each day */}
-            <div className="space-y-4">
-              {WEEK_DAYS.map((day) => {
-                const dayItems = timetables.filter(t => t.day_of_week?.toLowerCase() === day.toLowerCase());
+            {timetables.length === 0 ? (
+              <div className="text-center py-16 border-2 border-dashed border-slate-200 rounded-3xl p-6">
+                <Clock className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                <h4 className="text-base font-black text-slate-700">No timetable has been created yet.</h4>
+                <p className="text-xs text-slate-400 mt-1">Class schedule will appear once created and saved by your faculty in-charge.</p>
+              </div>
+            ) : (
+              /* 7 Periods in single row for each day */
+              <div className="space-y-4">
+                {WEEK_DAYS.map((day) => {
+                  const dayItems = timetables.filter(t => t.day_of_week?.toLowerCase() === day.toLowerCase());
 
-                return (
-                  <div key={day} className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black uppercase tracking-wider text-blue-700 bg-blue-100 px-3.5 py-1 rounded-full border border-blue-200">
-                        {day}
-                      </span>
-                      <span className="text-[11px] text-slate-500 font-bold">7 Periods Layout</span>
-                    </div>
+                  return (
+                    <div key={day} className="bg-slate-50/80 border border-slate-200 p-4 rounded-2xl space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black uppercase tracking-wider text-blue-700 bg-blue-100 px-3.5 py-1 rounded-full border border-blue-200">
+                          {day}
+                        </span>
+                        <span className="text-[11px] text-slate-500 font-bold">7 Periods Layout</span>
+                      </div>
 
-                    {/* Single Horizontal Row of 7 Periods */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-                      {TIMETABLE_PERIODS.map((period, pIdx) => {
-                        const item = dayItems.find(t => t.session_time === period.time) || dayItems[pIdx];
+                      {/* Single Horizontal Row of 7 Periods */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                        {TIMETABLE_PERIODS.map((period, pIdx) => {
+                          const item = dayItems.find(t => t.session_time === period.time) || dayItems[pIdx];
 
-                        return (
-                          <div key={period.id} className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs hover:border-blue-400 hover:shadow-md transition flex flex-col justify-between min-h-[115px]">
-                            <div>
-                              <div className="flex items-center justify-between mb-1.5">
-                                <span className="text-[10px] font-black text-slate-400 uppercase">{period.name}</span>
-                                <span className="text-[9px] bg-blue-50 text-blue-700 font-mono font-bold px-1.5 py-0.5 rounded border border-blue-200">
-                                  {period.time.split(' ')[0]}
-                                </span>
+                          return (
+                            <div key={period.id} className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs hover:border-blue-400 hover:shadow-md transition flex flex-col justify-between min-h-[115px]">
+                              <div>
+                                <div className="flex items-center justify-between mb-1.5">
+                                  <span className="text-[10px] font-black text-slate-400 uppercase">{period.name}</span>
+                                  <span className="text-[9px] bg-blue-50 text-blue-700 font-mono font-bold px-1.5 py-0.5 rounded border border-blue-200">
+                                    {period.time.split(' ')[0]}
+                                  </span>
+                                </div>
+
+                                {item ? (
+                                  <h5 className="text-xs font-black text-slate-900 leading-snug line-clamp-2">{item.subject}</h5>
+                                ) : (
+                                  <span className="text-[11px] font-bold text-slate-400 italic">Self Study</span>
+                                )}
                               </div>
 
                               {item ? (
-                                <h5 className="text-xs font-black text-slate-900 leading-snug line-clamp-2">{item.subject}</h5>
+                                <div className="text-[10px] text-slate-500 font-medium pt-2 border-t border-slate-100 flex items-center justify-between">
+                                  <span className="truncate max-w-[70px] font-bold text-slate-700">{item.faculty_name}</span>
+                                  <span className="text-blue-600 font-extrabold">{item.room || '301'}</span>
+                                </div>
                               ) : (
-                                <span className="text-[11px] font-bold text-slate-400 italic">Self Study</span>
+                                <div className="text-[10px] text-slate-300 font-bold pt-2 border-t border-slate-100">
+                                  Lab / Free
+                                </div>
                               )}
                             </div>
-
-                            {item ? (
-                              <div className="text-[10px] text-slate-500 font-medium pt-2 border-t border-slate-100 flex items-center justify-between">
-                                <span className="truncate max-w-[70px] font-bold text-slate-700">{item.faculty_name}</span>
-                                <span className="text-blue-600 font-extrabold">{item.room || '301'}</span>
-                              </div>
-                            ) : (
-                              <div className="text-[10px] text-slate-300 font-bold pt-2 border-t border-slate-100">
-                                Lab / Free
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -743,16 +763,18 @@ export default function StudentDashboard() {
                   <FileText className="w-6 h-6 text-pink-600" /> Semester Examination Schedule
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Department: <strong className="text-slate-800">{user?.department || 'Computer Science & Engineering'}</strong> • Semester 5
+                  Department: <strong className="text-slate-800">{user?.department || 'N/A'}</strong>
                 </p>
               </div>
 
-              <button
-                onClick={exportExamSchedulePDF}
-                className="px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-md shadow-pink-600/20 transition self-start sm:self-auto"
-              >
-                <Download className="w-4 h-4" /> Download Exam Schedule PDF
-              </button>
+              {examTimetables.length > 0 && (
+                <button
+                  onClick={exportExamSchedulePDF}
+                  className="px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-extrabold flex items-center gap-2 shadow-md shadow-pink-600/20 transition self-start sm:self-auto"
+                >
+                  <Download className="w-4 h-4" /> Download Exam Schedule PDF
+                </button>
+              )}
             </div>
 
             {/* Exam Schedule Table */}

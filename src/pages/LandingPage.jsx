@@ -276,7 +276,7 @@ export default function LandingPage() {
 
               {/* 1. Student Portal (BLUE THEME) */}
               <Link
-                to="/login/student"
+                to="/login?role=student"
                 className="group relative bg-white/70 backdrop-blur-md border-2 border-blue-100 hover:border-blue-500 rounded-3xl p-8 shadow-xl shadow-blue-900/5 hover:shadow-2xl hover:shadow-blue-500/15 transition-all duration-300 flex flex-col justify-between overflow-hidden"
               >
                 {/* Background Image Accent */}
@@ -326,7 +326,7 @@ export default function LandingPage() {
 
               {/* 2. Staff Portal (GREEN THEME) */}
               <Link
-                to="/login/staff"
+                to="/login?role=staff"
                 className="group relative bg-white/70 backdrop-blur-md border-2 border-emerald-100 hover:border-emerald-500 rounded-3xl p-8 shadow-xl shadow-emerald-900/5 hover:shadow-2xl hover:shadow-emerald-500/15 transition-all duration-300 flex flex-col justify-between overflow-hidden"
               >
                 {/* Background Image Accent */}
@@ -376,7 +376,7 @@ export default function LandingPage() {
 
               {/* 3. Central Dept / Head Portal (RED THEME) */}
               <Link
-                to="/login/head"
+                to="/login?role=head"
                 className="group relative bg-white/70 backdrop-blur-md border-2 border-rose-100 hover:border-red-500 rounded-3xl p-8 shadow-xl shadow-red-900/5 hover:shadow-2xl hover:shadow-red-500/15 transition-all duration-300 flex flex-col justify-between overflow-hidden"
               >
                 {/* Background Image Accent */}

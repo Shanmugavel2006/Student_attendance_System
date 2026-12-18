@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   GraduationCap, UserCheck, ShieldCheck, ArrowRight, ArrowLeft,
@@ -112,7 +112,7 @@ function DeptStep({ onSelect }) {
 }
 
 /* ─── Step 2: Role ─── */
-function RoleStep({ dept, onSelect, onBack }) {
+function RoleStep({ dept, roles, onSelect, onBack }) {
   return (
     <div className="space-y-5" style={{ animation: 'fadeUp 0.22s ease-out' }}>
       <div>
@@ -131,7 +131,7 @@ function RoleStep({ dept, onSelect, onBack }) {
         </div>
       </div>
       <div className="space-y-2.5">
-        {ROLES.map((role) => {
+        {roles.map((role) => {
           const Icon = role.icon;
           return (
             <button
@@ -275,6 +275,10 @@ function LoginStep({ dept, role, onBack }) {
 
 /* ─── Main Component ─── */
 export default function UnifiedLogin() {
+  const [searchParams] = useSearchParams();
+  const requestedRole = searchParams.get('role');
+  const requestedRoleConfig = ROLES.find(role => role.key === requestedRole);
+  const availableRoles = requestedRoleConfig ? [requestedRoleConfig] : ROLES;
   const [step, setStep] = useState(1);
   const [selectedDept, setSelectedDept] = useState(null);
   const [selectedRole, setSelectedRole] = useState(null);
@@ -350,6 +354,7 @@ export default function UnifiedLogin() {
             {step === 2 && selectedDept && (
               <RoleStep
                 dept={selectedDept}
+                roles={availableRoles}
                 onSelect={(role) => { setSelectedRole(role); setStep(3); }}
                 onBack={() => { setSelectedDept(null); setStep(1); }}
               />

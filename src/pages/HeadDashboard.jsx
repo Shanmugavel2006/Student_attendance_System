@@ -5,9 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import {
   ShieldCheck, PieChart as PieChartIcon, FileText, Send, Filter, Download,
   CheckCircle2, XCircle, Users, AlertTriangle, Building, Bell, Info,
-  UserPlus, Edit, Trash2, KeyRound, X, UserCheck
+  UserPlus, Edit, Trash2, KeyRound, X, UserCheck, GraduationCap, Clock
 } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList } from 'recharts';
 import jsPDF from 'jspdf';
 
 export default function HeadDashboard() {
@@ -16,8 +16,15 @@ export default function HeadDashboard() {
   const [loading, setLoading] = useState(true);
 
   const [stats, setStats] = useState({
-    totalStudents: 0, totalStaff: 0, totalAttendanceMarked: 0,
-    overallPercentage: 88.5, recentAbsents: []
+    totalStudents: 0, totalStaff: 0, totalAttendanceSessions: 0,
+    overallPercentage: 0, recentAbsents: [], departmentRates: []
+  });
+
+  const [yearWise, setYearWise] = useState([]);
+  const [yearWiseLoading, setYearWiseLoading] = useState(false);
+
+  const [classesMeta, setClassesMeta] = useState({
+    departments: [], academicYears: [], years: [], classSections: [], subjects: []
   });
 
   const [department, setDepartment] = useState('');
@@ -39,14 +46,42 @@ export default function HeadDashboard() {
   const [editingStaff, setEditingStaff] = useState(null);
   const [staffFeedback, setStaffFeedback] = useState(null);
   const [staffForm, setStaffForm] = useState({
-    name: '', email: '', password: '', department: 'Computer Science & Engineering',
-    year: '3rd Year', classSection: 'CSE-A'
+    name: '', email: '', password: '', department: '',
+    year: '1st Year', classSection: 'A', subject: ''
   });
 
   useEffect(() => {
     fetchHeadStats();
     fetchSmsLogs();
+    fetchClassesMeta();
+    fetchYearWiseAttendance();
   }, []);
+
+  const fetchYearWiseAttendance = async () => {
+    setYearWiseLoading(true);
+    try {
+      const res = await api.get('/reports/year-wise-attendance');
+      if (res.data.success) setYearWise(res.data.yearWise || []);
+    } catch (err) {
+      console.error('Error fetching year-wise attendance:', err);
+    } finally {
+      setYearWiseLoading(false);
+    }
+  };
+
+  const fetchClassesMeta = async () => {
+    try {
+      const res = await api.get('/reports/classes-meta');
+      if (res.data.success && res.data.meta) {
+        setClassesMeta(res.data.meta);
+        if (!staffForm.department && res.data.meta.departments.length > 0) {
+          setStaffForm(f => ({ ...f, department: res.data.meta.departments[0] }));
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching classes meta:', err);
+    }
+  };
 
   useEffect(() => { fetchReports(); }, [department, year, classSection, subject, date]);
 
@@ -106,7 +141,7 @@ export default function HeadDashboard() {
     setStaffForm({
       name: '', email: '', password: '',
       department: '',
-      year: '', classSection: ''
+      year: '', classSection: '', subject: ''
     });
   };
 
@@ -120,7 +155,8 @@ export default function HeadDashboard() {
         password: staffForm.password,
         department: staffForm.department,
         year: staffForm.year,
-        classSection: staffForm.classSection
+        classSection: staffForm.classSection,
+        subject: staffForm.subject
       });
       if (res.data.success) {
         setShowAddStaffModal(false);
@@ -143,7 +179,8 @@ export default function HeadDashboard() {
       password: '',
       department: staff.department || '',
       year: staff.year || '',
-      classSection: staff.class_section || ''
+      classSection: staff.class_section || '',
+      subject: staff.subject || ''
     });
     setShowEditStaffModal(true);
   };
@@ -158,7 +195,8 @@ export default function HeadDashboard() {
         password: staffForm.password || undefined,
         department: staffForm.department,
         year: staffForm.year,
-        classSection: staffForm.classSection
+        classSection: staffForm.classSection,
+        subject: staffForm.subject
       });
       if (res.data.success) {
         setShowEditStaffModal(false);
@@ -238,9 +276,11 @@ export default function HeadDashboard() {
     doc.save(`Central_Attendance_Report_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
-  const deptData = [
-    { name: 'CSE', rate: 92 }, { name: 'IT', rate: 88 },
-    { name: 'ECE', rate: 85 }, { name: 'ME', rate: 79 }
+  const deptOptions = classesMeta.departments.length > 0 ? classesMeta.departments : [
+    'Computer Science & Engineering',
+    'Information Technology',
+    'Electronics & Communication',
+    'Mechanical Engineering'
   ];
 
   const absentReports = reports.filter(r => r.status === 'Absent');
@@ -257,13 +297,6 @@ export default function HeadDashboard() {
       <Icon className="w-4 h-4" /> {label}
     </button>
   );
-
-  const deptOptions = [
-    'Computer Science & Engineering',
-    'Information Technology',
-    'Electronics & Communication',
-    'Mechanical Engineering'
-  ];
 
 
   return (
@@ -312,46 +345,69 @@ export default function HeadDashboard() {
           <div className="space-y-6">
             {/* Stat Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl">
-                <div className="text-xs text-slate-500 font-bold mb-1 uppercase tracking-wide">Total Enrolled Students</div>
-                <div className="text-3xl font-black text-slate-900 flex items-center justify-between">
-                  <span>{stats.totalStudents}</span>
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
-                    <Users className="w-5 h-5" />
+              {/* Card 1: Total Students */}
+              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl hover:shadow-md transition-shadow">
+                <div className="text-xs text-slate-500 font-bold mb-2 uppercase tracking-wide">Total Enrolled Students</div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-3xl font-black text-slate-900">
+                      {loading ? <span className="text-slate-300 animate-pulse">—</span> : stats.totalStudents}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1">Registered in database</div>
+                  </div>
+                  <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <Users className="w-6 h-6" />
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl">
-                <div className="text-xs text-slate-500 font-bold mb-1 uppercase tracking-wide">Active Faculty Staff</div>
-                <div className="text-3xl font-black text-emerald-700 flex items-center justify-between">
-                  <span>{stats.totalStaff}</span>
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
-                    <Building className="w-5 h-5" />
+              {/* Card 2: Active Faculty */}
+              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl hover:shadow-md transition-shadow">
+                <div className="text-xs text-slate-500 font-bold mb-2 uppercase tracking-wide">Active Faculty Staff</div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-3xl font-black text-emerald-700">
+                      {loading ? <span className="text-slate-300 animate-pulse">—</span> : stats.totalStaff}
+                    </div>
+                    <button onClick={() => setActiveTab('staff')}
+                      className="text-[11px] text-emerald-700 font-bold hover:underline mt-1 block">
+                      → Manage Staff Logins
+                    </button>
                   </div>
-                </div>
-                <button onClick={() => setActiveTab('staff')}
-                  className="mt-2 text-[11px] text-emerald-700 font-bold hover:underline">
-                  → Manage Staff Logins
-                </button>
-              </div>
-
-              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl">
-                <div className="text-xs text-slate-500 font-bold mb-1 uppercase tracking-wide">Sessions Recorded</div>
-                <div className="text-3xl font-black text-blue-700 flex items-center justify-between">
-                  <span>{stats.totalAttendanceMarked}</span>
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
-                    <CheckCircle2 className="w-5 h-5" />
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Building className="w-6 h-6" />
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl">
-                <div className="text-xs text-slate-500 font-bold mb-1 uppercase tracking-wide">Institutional Rate</div>
-                <div className="text-3xl font-black text-red-600 flex items-center justify-between">
-                  <span>{stats.overallPercentage}%</span>
-                  <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
-                    <PieChartIcon className="w-5 h-5" />
+              {/* Card 3: Attendance Sessions */}
+              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl hover:shadow-md transition-shadow">
+                <div className="text-xs text-slate-500 font-bold mb-2 uppercase tracking-wide">Total Attendance Sessions</div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-3xl font-black text-blue-700">
+                      {loading ? <span className="text-slate-300 animate-pulse">—</span> : (stats.totalAttendanceSessions ?? 0)}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1">Unique class sessions recorded</div>
+                  </div>
+                  <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <Clock className="w-6 h-6" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Overall Rate */}
+              <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-3xl hover:shadow-md transition-shadow">
+                <div className="text-xs text-slate-500 font-bold mb-2 uppercase tracking-wide">Overall Attendance Rate</div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-3xl font-black text-red-600">
+                      {loading ? <span className="text-slate-300 animate-pulse">—</span> : `${stats.overallPercentage}%`}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1">Period-based calculation</div>
+                  </div>
+                  <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                    <PieChartIcon className="w-6 h-6" />
                   </div>
                 </div>
               </div>
@@ -360,18 +416,137 @@ export default function HeadDashboard() {
             {/* Charts + Recent Absents */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 bg-white border border-slate-200 shadow-sm p-6 rounded-3xl">
-                <h3 className="text-sm font-black text-slate-900 mb-4">Department Attendance Rate Comparison (%)</h3>
-                <div className="w-full h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={deptData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                      <XAxis dataKey="name" stroke="#94a3b8" />
-                      <YAxis stroke="#94a3b8" domain={[0, 100]} />
-                      <Tooltip contentStyle={{ backgroundColor: '#fff', borderColor: '#e2e8f0', borderRadius: '12px', color: '#0f172a' }} />
-                      <Bar dataKey="rate" fill="#dc2626" radius={[8, 8, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">Year-Wise Attendance Analysis (%)</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">Attendance rate per academic year — calculated from actual period records</p>
+                  </div>
+                  <button
+                    onClick={fetchYearWiseAttendance}
+                    className="text-[11px] text-slate-500 hover:text-red-600 font-bold flex items-center gap-1 transition"
+                    title="Refresh chart"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Refresh
+                  </button>
                 </div>
+
+                {yearWiseLoading ? (
+                  <div className="h-64 flex items-center justify-center">
+                    <div className="text-slate-400 text-sm animate-pulse">Loading year-wise data...</div>
+                  </div>
+                ) : yearWise.length > 0 && yearWise.some(y => y.hasData) ? (
+                  <div className="w-full h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={yearWise.map(y => ({
+                          name: y.year,
+                          rate: y.hasData ? y.attendanceRate : null,
+                          totalStudents: y.totalStudents,
+                          totalPresent: y.totalPresent,
+                          totalScheduled: y.totalScheduled,
+                          hasData: y.hasData
+                        }))}
+                        margin={{ top: 16, right: 16, left: 0, bottom: 8 }}
+                        barCategoryGap="35%"
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                        <XAxis
+                          dataKey="name"
+                          stroke="#94a3b8"
+                          tick={{ fontSize: 11, fontWeight: 700 }}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <YAxis
+                          stroke="#94a3b8"
+                          domain={[0, 100]}
+                          tickFormatter={v => `${v}%`}
+                          tick={{ fontSize: 10 }}
+                          axisLine={false}
+                          tickLine={false}
+                          width={38}
+                        />
+                        <Tooltip
+                          cursor={{ fill: '#f8fafc', radius: 8 }}
+                          contentStyle={{
+                            backgroundColor: '#fff',
+                            borderColor: '#e2e8f0',
+                            borderRadius: '14px',
+                            color: '#0f172a',
+                            fontSize: '12px',
+                            padding: '10px 14px',
+                            boxShadow: '0 4px 20px rgba(0,0,0,0.08)'
+                          }}
+                          formatter={(value, name, props) => {
+                            if (!props.payload.hasData) return ['No records yet', props.payload.name];
+                            return [
+                              `${value}%`,
+                              `Attendance Rate`
+                            ];
+                          }}
+                          labelFormatter={(label, payload) => {
+                            if (!payload || !payload[0]) return label;
+                            const d = payload[0].payload;
+                            if (!d.hasData) return `${label} — No attendance records`;
+                            return [
+                              `${label}`,
+                              `Students: ${d.totalStudents}`,
+                              `Present Periods: ${d.totalPresent}`,
+                              `Scheduled Periods: ${d.totalScheduled}`
+                            ].join(' | ');
+                          }}
+                        />
+                        <Bar
+                          dataKey="rate"
+                          radius={[10, 10, 0, 0]}
+                          maxBarSize={72}
+                          isAnimationActive={true}
+                          animationDuration={600}
+                        >
+                          {yearWise.map((entry, index) => {
+                            const colors = ['#dc2626', '#ea580c', '#d97706', '#16a34a'];
+                            return (
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={entry.hasData ? colors[index % colors.length] : '#e2e8f0'}
+                                opacity={entry.hasData ? 1 : 0.5}
+                              />
+                            );
+                          })}
+                          <LabelList
+                            dataKey="rate"
+                            position="top"
+                            formatter={(val, entry) => val != null ? `${val}%` : '—'}
+                            style={{ fontSize: '11px', fontWeight: 700, fill: '#374151' }}
+                          />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="h-64 flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-slate-200 rounded-2xl">
+                    <GraduationCap className="w-10 h-10 text-slate-300 mb-3" />
+                    <p className="text-slate-600 font-bold text-sm">No attendance records found for any year yet.</p>
+                    <p className="text-slate-400 text-xs mt-1 max-w-xs">The four-year chart will populate automatically as staff submit attendance for 1st, 2nd, 3rd, and 4th Year students.</p>
+                  </div>
+                )}
+
+                {/* Year legend */}
+                {yearWise.length > 0 && (
+                  <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t border-slate-100">
+                    {yearWise.map((y, i) => {
+                      const colors = ['bg-red-500', 'bg-orange-500', 'bg-amber-500', 'bg-green-600'];
+                      return (
+                        <div key={y.year} className="flex items-center gap-1.5 text-xs">
+                          <span className={`w-3 h-3 rounded-sm ${y.hasData ? colors[i] : 'bg-slate-200'}`}></span>
+                          <span className={`font-semibold ${y.hasData ? 'text-slate-700' : 'text-slate-400'}`}>
+                            {y.year}{y.hasData ? ` (${y.attendanceRate}%)` : ' (No data)'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Recent Absent Alerts */}
@@ -454,6 +629,7 @@ export default function HeadDashboard() {
                         <th className="p-3.5">Department</th>
                         <th className="p-3.5">Year</th>
                         <th className="p-3.5">Class Section</th>
+                        <th className="p-3.5">Subject Handled</th>
                         <th className="p-3.5">Enrolled On</th>
                         <th className="p-3.5 rounded-r-xl text-center">Actions</th>
                       </tr>
@@ -486,6 +662,11 @@ export default function HeadDashboard() {
                           <td className="p-3.5">
                             <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg font-black text-[11px]">
                               {staff.class_section || '—'}
+                            </span>
+                          </td>
+                          <td className="p-3.5">
+                            <span className="bg-violet-50 text-violet-700 border border-violet-200 px-2 py-0.5 rounded-lg font-bold text-[11px]">
+                              {staff.subject || '—'}
                             </span>
                           </td>
                           <td className="p-3.5 text-slate-500">
@@ -556,9 +737,9 @@ export default function HeadDashboard() {
                   <select value={department} onChange={(e) => setDepartment(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-500 font-medium">
                     <option value="">All Departments</option>
-                    <option value="Computer Science & Engineering">CSE</option>
-                    <option value="Information Technology">IT</option>
-                    <option value="Electronics & Communication">ECE</option>
+                    {deptOptions.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -566,10 +747,9 @@ export default function HeadDashboard() {
                   <select value={year} onChange={(e) => setYear(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-500 font-medium">
                     <option value="">All Years</option>
-                    <option value="1st Year">1st Year</option>
-                    <option value="2nd Year">2nd Year</option>
-                    <option value="3rd Year">3rd Year</option>
-                    <option value="4th Year">4th Year</option>
+                    {(classesMeta.years.length > 0 ? classesMeta.years : ['1st Year', '2nd Year', '3rd Year', '4th Year']).map(y => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -577,8 +757,9 @@ export default function HeadDashboard() {
                   <select value={classSection} onChange={(e) => setClassSection(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-500 font-medium">
                     <option value="">All Sections</option>
-                    <option value="CSE-A">CSE-A</option>
-                    <option value="CSE-B">CSE-B</option>
+                    {(classesMeta.classSections.length > 0 ? classesMeta.classSections : ['CSE-A', 'CSE-B', 'CSE-C']).map(sec => (
+                      <option key={sec} value={sec}>{sec}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -659,7 +840,7 @@ export default function HeadDashboard() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700">
                     {reports.length === 0 ? (
-                      <tr><td colSpan="6" className="text-center py-8 text-slate-400">No attendance reports matching criteria.</td></tr>
+                      <tr><td colSpan="6" className="text-center py-8 text-slate-400 font-medium">No attendance records available.</td></tr>
                     ) : (
                       reports.map((r, i) => (
                         <tr key={i} className="hover:bg-slate-50 transition">
@@ -781,6 +962,16 @@ export default function HeadDashboard() {
                     onChange={(e) => setStaffForm(f => ({ ...f, email: e.target.value }))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 font-medium focus:outline-none focus:border-red-500" />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1 uppercase tracking-wide">Subject Handled</label>
+                <select required value={staffForm.subject}
+                  onChange={(e) => setStaffForm(f => ({ ...f, subject: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 font-medium focus:outline-none focus:border-red-500">
+                  <option value="">— Select Subject —</option>
+                  {classesMeta.subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+                </select>
               </div>
 
               <div>
@@ -917,6 +1108,16 @@ export default function HeadDashboard() {
                     onChange={(e) => setStaffForm(f => ({ ...f, classSection: e.target.value }))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 font-medium focus:outline-none focus:border-blue-500" />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1 uppercase tracking-wide">Subject Handled</label>
+                <select required value={staffForm.subject}
+                  onChange={(e) => setStaffForm(f => ({ ...f, subject: e.target.value }))}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 font-medium focus:outline-none focus:border-blue-500">
+                  <option value="">— Select Subject —</option>
+                  {classesMeta.subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+                </select>
               </div>
 
               <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">

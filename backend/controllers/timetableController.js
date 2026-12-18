@@ -21,8 +21,8 @@ export const getClassTimetable = async (req, res) => {
         params.push(year);
       }
       if (classSection) {
-        query += ` AND class_section = ?`;
-        params.push(classSection);
+        query += ` AND (class_section = ? OR LOWER(class_section) = LOWER(?))`;
+        params.push(classSection, classSection);
       }
 
       const [rows] = await pool.query(query, params);
@@ -30,13 +30,11 @@ export const getClassTimetable = async (req, res) => {
     } catch (err) {
       console.error('Error fetching timetable from MySQL:', err);
     }
-  }
-
-  if (timetables.length === 0) {
+  } else {
     timetables = mockStore.timetables.filter(t => {
-      if (department && t.department !== department) return false;
-      if (year && t.year !== year) return false;
-      if (classSection && t.class_section !== classSection) return false;
+      if (department && t.department.toLowerCase() !== department.toLowerCase()) return false;
+      if (year && t.year.toLowerCase() !== year.toLowerCase()) return false;
+      if (classSection && t.class_section.toLowerCase() !== classSection.toLowerCase()) return false;
       return true;
     });
   }
@@ -76,9 +74,7 @@ export const getExamTimetable = async (req, res) => {
     } catch (err) {
       console.error('Error fetching exam timetable from MySQL:', err);
     }
-  }
-
-  if (examTimetables.length === 0) {
+  } else {
     examTimetables = mockStore.exam_timetables.filter(et => {
       if (department && et.department !== department) return false;
       if (year && et.year !== year) return false;
@@ -149,6 +145,129 @@ export const deleteClassTimetable = async (req, res) => {
   if (idx !== -1) {
     mockStore.timetables.splice(idx, 1);
     return res.json({ success: true, message: 'Timetable entry deleted successfully!' });
+  }
+
+  return res.status(404).json({ success: false, message: 'Timetable entry not found.' });
+};
+
+/**
+ * Save complete 7-period timetable for a class
+ */
+export const saveAllTimetables = async (req, res) => {
+  const { department, year, classSection, timetables } = req.body;
+  if (!department || !year || !classSection || !Array.isArray(timetables)) {
+    return res.status(400).json({ success: false, message: 'Department, year, classSection, and timetables are required.' });
+  }
+
+  if (isUsingMySQL && pool) {
+    try {
+      // Delete existing records for this class
+      await pool.query(
+        `DELETE FROM timetables WHERE department = ? AND year = ? AND (class_section = ? OR LOWER(class_section) = LOWER(?))`,
+        [department, year, classSection, classSection]
+      );
+
+      // Insert all non-empty timetable slots
+      for (const item of timetables) {
+        if (item.subject && item.dayOfWeek && item.sessionTime) {
+          await pool.query(
+            `INSERT INTO timetables (department, year, class_section, day_of_week, session_time, subject, faculty_name, room)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              department,
+              year,
+              classSection,
+              item.dayOfWeek,
+              item.sessionTime,
+              item.subject,
+              item.facultyName || req.user?.name || 'Staff',
+              item.room || '301'
+            ]
+          );
+        }
+      }
+
+      // Fetch saved rows
+      const [rows] = await pool.query(
+        `SELECT * FROM timetables WHERE department = ? AND year = ? AND (class_section = ? OR LOWER(class_section) = LOWER(?)) ORDER BY id ASC`,
+        [department, year, classSection, classSection]
+      );
+      return res.json({ success: true, message: 'Timetable saved successfully!', timetables: rows });
+    } catch (err) {
+      console.error('Error saving all timetables in MySQL:', err);
+      return res.status(500).json({ success: false, message: 'Database error saving timetable.' });
+    }
+  }
+
+  // Mock Store Fallback
+  mockStore.timetables = mockStore.timetables.filter(t =>
+    !(t.department.toLowerCase() === department.toLowerCase() &&
+      t.year.toLowerCase() === year.toLowerCase() &&
+      t.class_section.toLowerCase() === classSection.toLowerCase())
+  );
+
+  timetables.forEach((item) => {
+    if (item.subject && item.dayOfWeek && item.sessionTime) {
+      mockStore.timetables.push({
+        id: mockStore.timetables.length + 1,
+        department,
+        year,
+        class_section: classSection,
+        day_of_week: item.dayOfWeek,
+        session_time: item.sessionTime,
+        subject: item.subject,
+        faculty_name: item.facultyName || req.user?.name || 'Staff',
+        room: item.room || '301'
+      });
+    }
+  });
+
+  const saved = mockStore.timetables.filter(t =>
+    t.department.toLowerCase() === department.toLowerCase() &&
+    t.year.toLowerCase() === year.toLowerCase() &&
+    t.class_section.toLowerCase() === classSection.toLowerCase()
+  );
+
+  return res.json({ success: true, message: 'Timetable saved successfully!', timetables: saved });
+};
+
+/**
+ * Update single class timetable slot
+ */
+export const updateClassTimetable = async (req, res) => {
+  const { id } = req.params;
+  const { subject, sessionTime, dayOfWeek, facultyName, room } = req.body;
+
+  if (isUsingMySQL && pool) {
+    try {
+      await pool.query(
+        `UPDATE timetables SET
+         subject = COALESCE(?, subject),
+         session_time = COALESCE(?, session_time),
+         day_of_week = COALESCE(?, day_of_week),
+         faculty_name = COALESCE(?, faculty_name),
+         room = COALESCE(?, room)
+         WHERE id = ?`,
+        [subject, sessionTime, dayOfWeek, facultyName, room, id]
+      );
+      return res.json({ success: true, message: 'Timetable entry updated successfully!' });
+    } catch (err) {
+      console.error('Error updating timetable slot in MySQL:', err);
+      return res.status(500).json({ success: false, message: 'Failed to update timetable.' });
+    }
+  }
+
+  const idx = mockStore.timetables.findIndex(t => t.id === parseInt(id, 10));
+  if (idx !== -1) {
+    mockStore.timetables[idx] = {
+      ...mockStore.timetables[idx],
+      ...(subject && { subject }),
+      ...(sessionTime && { session_time: sessionTime }),
+      ...(dayOfWeek && { day_of_week: dayOfWeek }),
+      ...(facultyName && { faculty_name: facultyName }),
+      ...(room && { room })
+    };
+    return res.json({ success: true, message: 'Timetable entry updated successfully!' });
   }
 
   return res.status(404).json({ success: false, message: 'Timetable entry not found.' });

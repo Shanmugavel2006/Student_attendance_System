@@ -20,9 +20,20 @@ export const initializeDatabase = async () => {
         department VARCHAR(100),
         year VARCHAR(50),
         class_section VARCHAR(50),
+        subject VARCHAR(100),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+
+    // Safe migration: add subject column for staff assignment
+    try {
+      await connection.query(`ALTER TABLE users ADD COLUMN subject VARCHAR(100) DEFAULT '' AFTER class_section`);
+      console.log('✅ Added subject column to users table.');
+    } catch (alterErr) {
+      if (alterErr.errno !== 1060) {
+        console.warn('⚠️ Could not add subject column:', alterErr.message);
+      }
+    }
 
     // 2. Create Students Table
     await connection.query(`
@@ -50,6 +61,16 @@ export const initializeDatabase = async () => {
     } catch (alterErr) {
       if (alterErr.errno !== 1060) { // 1060 = Duplicate column name (already exists)
         console.warn('⚠️ Could not add student_mobile column:', alterErr.message);
+      }
+    }
+
+    // Safe migration: add academic_year column if it doesn't already exist
+    try {
+      await connection.query(`ALTER TABLE students ADD COLUMN academic_year VARCHAR(50) DEFAULT '2025-2026' AFTER year`);
+      console.log('✅ Added academic_year column to students table.');
+    } catch (alterErr) {
+      if (alterErr.errno !== 1060) {
+        console.warn('⚠️ Could not add academic_year column:', alterErr.message);
       }
     }
 
@@ -102,6 +123,26 @@ export const initializeDatabase = async () => {
         FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
       )
     `);
+
+    // Safe migration: add periods, present_periods, absent_periods to attendance table
+    try {
+      await connection.query(`ALTER TABLE attendance ADD COLUMN periods INT DEFAULT 4 AFTER marked_by`);
+      console.log('✅ Added periods column to attendance table.');
+    } catch (alterErr) {
+      if (alterErr.errno !== 1060) console.warn('⚠️ Could not add periods column:', alterErr.message);
+    }
+    try {
+      await connection.query(`ALTER TABLE attendance ADD COLUMN present_periods INT DEFAULT 4 AFTER periods`);
+      console.log('✅ Added present_periods column to attendance table.');
+    } catch (alterErr) {
+      if (alterErr.errno !== 1060) console.warn('⚠️ Could not add present_periods column:', alterErr.message);
+    }
+    try {
+      await connection.query(`ALTER TABLE attendance ADD COLUMN absent_periods INT DEFAULT 0 AFTER present_periods`);
+      console.log('✅ Added absent_periods column to attendance table.');
+    } catch (alterErr) {
+      if (alterErr.errno !== 1060) console.warn('⚠️ Could not add absent_periods column:', alterErr.message);
+    }
 
     // 6. Create SMS Logs Table
     await connection.query(`

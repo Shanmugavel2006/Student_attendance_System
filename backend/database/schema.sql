@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     department VARCHAR(100),
     year VARCHAR(50),
     class_section VARCHAR(50),
+    subject VARCHAR(100),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -3,6 +3,11 @@
 @layer base {
   body {
     @apply bg-white text-slate-900 font-sans antialiased min-h-screen selection:bg-blue-600 selection:text-white;
+    overflow-x: hidden;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 }
 
@@ -81,3 +86,72 @@
   background: #94a3b8;
 }
 
+/* ===========================
+   RESPONSIVE DASHBOARD HELPERS
+   =========================== */
+
+/* Prevent charts from overflowing on mobile */
+.recharts-responsive-container {
+  min-width: 0 !important;
+}
+
+/* Responsive table wrapper — horizontal scroll on small screens */
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Touch-friendly button minimum size */
+@media (max-width: 768px) {
+  button, select, input[type="date"], input[type="text"], input[type="email"], input[type="password"] {
+    min-height: 40px;
+  }
+
+  /* Stack navigation tabs on mobile */
+  .tab-nav-wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Full-width stat cards on mobile */
+  .stat-card-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .stat-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  main {
+    padding: 12px !important;
+  }
+}
+
+/* Smooth loading pulse animation */
+@keyframes shimmer {
+  0% { opacity: 0.4; }
+  50% { opacity: 1; }
+  100% { opacity: 0.4; }
+}
+
+.animate-shimmer {
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* Card hover lift */
+.card-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -4px rgba(0,0,0,0.1);
+}
+
+/* Bar chart label visibility */
+.recharts-label-list text {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}

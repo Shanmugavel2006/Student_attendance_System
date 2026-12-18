@@ -6,6 +6,7 @@ import LandingPage from './pages/LandingPage';
 import StudentLogin from './pages/StudentLogin';
 import StaffLogin from './pages/StaffLogin';
 import HeadLogin from './pages/HeadLogin';
+import UnifiedLogin from './pages/UnifiedLogin';
 import StudentDashboard from './pages/StudentDashboard';
 import StaffDashboard from './pages/StaffDashboard';
 import HeadDashboard from './pages/HeadDashboard';
@@ -41,10 +42,13 @@ export default function App() {
           {/* Main Landing Page with Department Login -> Role Cards Landing Page */}
           <Route path="/" element={<LandingPage />} />
 
-          {/* Dedicated Login Pages */}
-          <Route path="/login/student" element={<StudentLogin />} />
-          <Route path="/login/staff" element={<StaffLogin />} />
-          <Route path="/login/head" element={<HeadLogin />} />
+          {/* Unified Login Page (Department → Role → Credentials) */}
+          <Route path="/login" element={<UnifiedLogin />} />
+
+          {/* Legacy Login Page Routes — redirect to UnifiedLogin */}
+          <Route path="/login/student" element={<Navigate to="/login?role=student" replace />} />
+          <Route path="/login/staff" element={<Navigate to="/login?role=staff" replace />} />
+          <Route path="/login/head" element={<Navigate to="/login?role=head" replace />} />
 
           {/* Protected Dashboards */}
           <Route
